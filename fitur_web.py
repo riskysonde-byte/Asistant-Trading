@@ -1,4 +1,4 @@
-"""Cek pasar pagi, Radar pasar luas, dan Riset web per saham (Streamlit)."""
+"""Briefing pasar pagi (AI) dan Riset web per saham (Streamlit)."""
 import concurrent.futures as cf
 import datetime as dt
 
@@ -9,7 +9,7 @@ import yfinance as yf
 import live
 from gemini import blok_gambar, jalankan, kunci
 from jejak import catat
-from kantor import ambil_json, bersihkan_pasar, kode_valid, kumpul_kode
+from kantor import ambil_json, bersihkan_pasar, kode_valid
 
 INDEKS = [
     ('IHSG', '^JKSE'), ('Dow Jones', '^DJI'), ('S&P 500', '^GSPC'), ('Nasdaq', '^IXIC'),
@@ -128,83 +128,9 @@ def tampil_pasar():
                     st.markdown(f'- [{s["judul"]}]({s["url"]})')
 
 
-# ---------- Radar pasar luas ----------
-def pindai_radar():
-    teks, sumber, ok_web = jalankan_web('RADAR', {'tanggal_hari_ini': live.sekarang().strftime('%Y-%m-%d'),
-                                                   'status_bursa': live.status_bursa()[1]}, 8000, boleh_web=False)
-    r = ambil_json(teks)
-    if not isinstance(r, dict):
-        raise ValueError('Jawaban radar tidak terbaca. Coba lagi.')
-    asing = r.get('asing') if isinstance(r.get('asing'), dict) else {}
-    kodes = kumpul_kode(r.get('gainers'), r.get('losers'), r.get('aktif'), asing.get('beli'), asing.get('jual'),
-                        r.get('akumulasi'), r.get('pilihan'))
-    # Cek silang dengan Yahoo: angka dari web boleh salah, jadi ditampilkan berdampingan.
-    return {'r': r, 'asing': asing, 'yahoo': live.harga_live(tuple(kodes)) if kodes else {},
-            'sumber': sumber, 'waktu': live.sekarang()}
-
-
-def _tabel(daftar, yahoo, kolom_web, judul_web):
-    baris = []
-    for x in daftar or []:
-        if not isinstance(x, dict):
-            continue
-        k = kode_valid(x.get('kode'))
-        if not k:
-            continue
-        lv = yahoo.get(k)
-        baris.append({'Kode': k, judul_web: str(x.get(kolom_web) or '-'),
-                      'Yahoo hari ini': f'{lv["ubah_pct"]:+.2f}%'.replace('.', ',') if lv else 'n/a',
-                      'Catatan': str(x.get('alasan') or '')})
-    return pd.DataFrame(baris)
-
-
-def tampil_radar():
-    h = st.session_state.get('radar')
-    if not h:
-        return
-    r, y = h['r'], h['yahoo']
-    with st.container(border=True):
-        st.caption(f'Radar pasar luas · dicek {h["waktu"]:%d-%m-%Y %H:%M} WIB · data bursa tanggal {r.get("tanggal_data") or "?"}. '
-                   'Angka dari web, bukan real-time. Kolom "Yahoo hari ini" untuk cek silang.')
-        if r.get('ringkas'):
-            st.write(r['ringkas'])
-        if r.get('tema'):
-            st.markdown('**Tema:** ' + ' · '.join(str(t) for t in r['tema'][:6]))
-        bagian = [('📈 Top naik', _tabel(r.get('gainers'), y, 'ubah_pct', 'Naik (web)')),
-                  ('📉 Top turun', _tabel(r.get('losers'), y, 'ubah_pct', 'Turun (web)')),
-                  ('🔥 Paling ramai', _tabel(r.get('aktif'), y, 'nilai', 'Nilai (web)')),
-                  ('💸 Asing borong', _tabel(h['asing'].get('beli'), y, 'nilai', 'Nilai (web)')),
-                  ('🏃 Asing lepas', _tabel(h['asing'].get('jual'), y, 'nilai', 'Nilai (web)')),
-                  ('🧲 Akumulasi', _tabel(r.get('akumulasi'), y, 'nilai', 'Nilai (web)'))]
-        for judul, tabel in bagian:
-            if not tabel.empty:
-                with st.expander(f'{judul} ({len(tabel)})'):
-                    st.dataframe(tabel, hide_index=True, width='stretch')
-        pilihan = _tabel(r.get('pilihan'), y, 'nilai', 'Nilai (web)')
-        if not pilihan.empty:
-            st.markdown('**⭐ Kandidat pilihan**')
-            st.dataframe(pilihan[['Kode', 'Yahoo hari ini', 'Catatan']], hide_index=True, width='stretch')
-        kandidat = kumpul_kode(r.get('pilihan'), maks=5)
-        if kandidat:
-            c1, c2 = st.columns(2)
-            c1.button('Pakai kandidat di Kantor Agen', key='radar_ke_kantor', on_click=_set,
-                      args=('kantor_daftar', ','.join(kandidat)))
-            c2.button('Riset kandidat (tab Riset Web)', key='radar_ke_riset', on_click=_set,
-                      args=('riset_in', ', '.join(kandidat[:3])))
-        if h['sumber']:
-            with st.expander(f'Sumber web ({len(h["sumber"])})'):
-                for s in h['sumber'][:12]:
-                    st.markdown(f'- [{s["judul"]}]({s["url"]})')
-
-
-def _set(kunci_state, nilai):
-    st.session_state[kunci_state] = nilai
-
-
-def halaman_pasar():
-    st.markdown('### ☀️ Cek pasar pagi')
+def halaman_briefing():
     st.caption('Lakukan ini dulu saat bursa buka. Angka IHSG, bursa dunia, kurs, dan komoditas ditarik otomatis dari Yahoo. '
-               'AI memutuskan hari ini layak trading atau tidak.')
+               'AI memutuskan hari ini layak trading atau tidak, lalu hasilnya ikut memengaruhi ukuran posisi di Kantor Agen.')
     pakai_web = st.checkbox('Cari berita pasar terbaru di web (Google Search)', value=True, key='pasar_web')
     catatan = st.text_area('Catatan tambahan (opsional): berita, arus asing, dsb.', key='pasar_catatan', height=80)
     foto = st.file_uploader('Screenshot tambahan (opsional)', type=['png', 'jpg', 'jpeg', 'webp'],
@@ -219,21 +145,6 @@ def halaman_pasar():
             except Exception as e:
                 st.error('Cek pasar gagal: ' + str(e)[:200])
     tampil_pasar()
-
-    st.markdown('### 🌐 Radar pasar luas')
-    st.caption('AI mencari di web: saham top naik/turun, paling ramai, arus asing, tema, dan kandidat. '
-               'Hasilnya dicek silang dengan harga Yahoo.')
-    if st.button('Pindai pasar luas', key='btn_radar'):
-        if not kunci():
-            st.error('GEMINI_API_KEY belum diisi di Secrets.')
-        else:
-            try:
-                with st.spinner('Mencari data bursa di web, sekitar 1 menit...'):
-                    st.session_state['radar'] = pindai_radar()
-                catat('RADAR', f'{len(st.session_state["radar"]["yahoo"])} kode dicek silang dengan Yahoo', 'ok')
-            except Exception as e:
-                st.error('Radar gagal: ' + str(e)[:200])
-    tampil_radar()
 
 
 # ---------- Riset web per saham ----------

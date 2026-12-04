@@ -129,3 +129,38 @@ def test_pecah_download():
     df[('TLKM.JK', 'Close')] = float('nan')
     hasil = rekam.pecah_download(df, ['BBCA', 'TLKM', 'XXXX'])
     assert set(hasil) == {'BBCA'}
+
+
+# ---------- BSJP: beli di harga tutup hari sinyal, dinilai 1 hari ----------
+LEVEL_BSJP = {'beli_dari': 99, 'beli_sampai': 100, 'tp': 103, 'sl': 98}
+
+
+def bsjp(tanggal='2026-01-05'):
+    return rekam.buat_sinyal('screener-bsjp', 'BBCA', LEVEL_BSJP, gaya='BSJP', tanggal=tanggal)
+
+
+def test_bsjp_langsung_terbuka_saat_dicatat():
+    s = bsjp()
+    assert s['status'] == 'terbuka' and s['harga_masuk'] == 100 and s['tgl_masuk'] == '2026-01-05'
+    assert rekam.evaluasi(s, harian([]))['status'] == 'terbuka'          # belum ada bar sesudahnya: tetap berjalan
+
+
+def test_bsjp_kena_tp_besok_pagi():
+    s = rekam.evaluasi(bsjp(), harian([(101, 104, 100, 102)]))
+    assert s['status'] == 'kena_tp' and s['harga_keluar'] == 103 and s['hasil_pct'] == 3.0 and s['hasil_r'] == 1.5
+
+
+def test_bsjp_gap_turun_kena_sl_di_harga_buka():
+    s = rekam.evaluasi(bsjp(), harian([(96, 97, 95, 96)]))
+    assert s['status'] == 'kena_sl' and s['harga_keluar'] == 96 and s['hasil_r'] < -1
+
+
+def test_bsjp_tidak_kena_apa_apa_keluar_di_penutupan_hari_pertama():
+    s = rekam.evaluasi(bsjp(), harian([(100, 102, 99, 101)]))
+    assert s['status'] == 'kedaluwarsa' and s['harga_keluar'] == 101 and s['hasil_pct'] == 1.0
+
+
+def test_bsjp_tidak_menunggu_zona_seperti_sinyal_biasa():
+    # harga tidak pernah turun ke zona beli (low 100.5 > 100), tapi BSJP sudah masuk di close sehingga tetap dinilai
+    s = rekam.evaluasi(bsjp(), harian([(101, 102.5, 100.5, 102)]))
+    assert s['status'] == 'kedaluwarsa' and s['harga_masuk'] == 100

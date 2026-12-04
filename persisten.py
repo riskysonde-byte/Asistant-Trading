@@ -16,6 +16,7 @@ from penyimpan import Lokal, Supabase
 
 LOG = logging.getLogger('persisten')
 KUNCI_STATE = 'status_app'
+KUNCI_PASAR = 'pasar_data'        # data pasar disimpan terpisah (besar, jarang berubah) agar tidak ikut tertulis tiap pesan chat
 JEDA_SIMPAN = 4          # detik, supaya tidak menulis tiap interaksi
 
 
@@ -84,6 +85,13 @@ def muat_awal():
     if data.get('riset'):
         s['riset'] = {k: {**v, 't': pd.Timestamp(v['t']).to_pydatetime()} for k, v in data['riset'].items()}
     s['_hash_simpan'] = _hash(_ambil_state())
+    try:
+        pasar = d.kv_get(KUNCI_PASAR)
+        if pasar and pasar.get('fitur'):
+            s['pasar_data'] = pasar
+            s['_hash_pasar'] = _hash(pasar)
+    except Exception:
+        LOG.exception('muat data pasar gagal')
 
 
 def sinkron():
@@ -95,11 +103,19 @@ def sinkron():
     try:
         data = _ambil_state()
         h = _hash(data)
-        if h == s.get('_hash_simpan'):
-            return
-        d.kv_set(KUNCI_STATE, data)
-        s['_hash_simpan'], s['_simpan_t'] = h, time.time()
-        s.pop('simpan_galat', None)
+        ditulis = False
+        if h != s.get('_hash_simpan'):
+            d.kv_set(KUNCI_STATE, data)
+            s['_hash_simpan'], ditulis = h, True
+        pasar = s.get('pasar_data')
+        if pasar and pasar.get('fitur'):
+            hp = _hash(pasar)
+            if hp != s.get('_hash_pasar'):
+                d.kv_set(KUNCI_PASAR, pasar)
+                s['_hash_pasar'], ditulis = hp, True
+        if ditulis:                       # jeda hanya berlaku setelah menulis sungguhan, bukan tiap kali skrip jalan
+            s['_simpan_t'] = time.time()
+            s.pop('simpan_galat', None)
     except Exception as e:
         LOG.exception('sinkron gagal')
         s['simpan_galat'] = str(e)[:160]
@@ -140,6 +156,23 @@ def catat_skor(skor):
         return len(skor)
     except Exception as e:
         LOG.exception('catat_skor gagal')
+        st.session_state['simpan_galat'] = str(e)[:160]
+        return 0
+
+
+def catat_sinyal_screener(hasil, sumber, gaya, maks=10):
+    """Catat kandidat teratas sebuah screener ke Rekam Jejak. Hasil: jumlah tercatat, atau -1 bila penyimpanan nonaktif."""
+    d = db()
+    if d is None:
+        return -1
+    daftar = [rekam.buat_sinyal(sumber, x['kode'], x['plan'], gaya=gaya, putusan=x.get('status') or x.get('label'),
+                                keyakinan=int(x['skor'] // 10), rr=x['plan']['rr']) for x in hasil[:maks] if x.get('plan')]
+    try:
+        d.sinyal_upsert(daftar)
+        catat('REKAM', f'{len(daftar)} kandidat {sumber} dicatat ke Rekam Jejak', 'ok')
+        return len(daftar)
+    except Exception as e:
+        LOG.exception('catat_sinyal_screener gagal')
         st.session_state['simpan_galat'] = str(e)[:160]
         return 0
 

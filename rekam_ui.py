@@ -5,9 +5,12 @@ import uuid
 import pandas as pd
 import streamlit as st
 
+import html
+
 import notif
 import persisten
 import rekam
+from jurnal_ui import halaman_jurnal
 from gemini import rahasia
 from tema import angka, persen
 
@@ -127,6 +130,16 @@ def _alert(d):
         st.caption('Belum ada alert harga. Alert sinyal (masuk zona beli, kena TP/SL) tidak perlu dibuat, itu otomatis.')
 
 
+def _log():
+    log = st.session_state.get('jejak', [])
+    if not log:
+        st.caption('Belum ada aktivitas. Jalankan Pasar, Screener, atau Kantor Agen.')
+        return
+    isi = ''.join(f'<div><span class="t">[{x["t"]}]</span> <span class="s">{html.escape(x["s"]):<12}</span>'
+                  f'<span class="{x["l"]}">{html.escape(x["x"])}</span></div>' for x in reversed(log[-40:]))
+    st.markdown(f'<div class="tm-feed">{isi}</div>', unsafe_allow_html=True)
+
+
 def _panduan():
     with st.expander('Cara setel penyimpanan dan notifikasi (sekali saja)'):
         if os.path.exists(PANDUAN):
@@ -144,6 +157,8 @@ def halaman_rekam():
     _panel_status()
     d = persisten.db()
     if d is None:
+        with st.expander('📓 Jurnal trading dan PELATIH'):
+            halaman_jurnal()
         _panduan()
         return
     if st.button('Perbarui evaluasi sekarang', key='rk_evaluasi', type='primary'):
@@ -166,4 +181,8 @@ def halaman_rekam():
         _alert(d)
     except Exception as e:
         st.error('Data rekam jejak belum bisa dibaca: ' + str(e)[:200] + ' Pastikan file SQL sudah dijalankan di Supabase.')
+    with st.expander('📓 Jurnal trading dan PELATIH'):
+        halaman_jurnal()
+    with st.expander('🧾 Log aktivitas'):
+        _log()
     _panduan()

@@ -19,7 +19,8 @@ FINAL = ('kena_tp', 'kena_sl', 'kedaluwarsa', 'tidak_terisi')
 SELESAI_MASUK = ('kena_tp', 'kena_sl', 'kedaluwarsa')
 AKTIF = ('belum_masuk', 'terbuka')
 HARI_ISI = 5                                              # hari bursa menunggu harga masuk zona beli
-HARI_TAHAN = {'Swing': 20, 'Trading': 7, 'Scalping': 3}   # hari bursa maksimal menahan posisi
+HARI_TAHAN = {'Swing': 20, 'Trading': 7, 'Scalping': 3, 'BSJP': 1, 'Breakout': 7, 'Akumulasi': 20}   # hari bursa maksimal menahan posisi
+LANGSUNG_MASUK = ('BSJP',)     # beli di harga tutup hari sinyal (bukan menunggu harga turun ke zona beli)
 SAMPEL_MIN = 30                                           # di bawah ini, statistik dianggap belum kuat
 KOLOM_SINYAL = ['id', 'dibuat', 'tanggal', 'sumber', 'kode', 'gaya', 'putusan', 'keyakinan', 'beli_dari', 'beli_sampai',
                 'tp', 'sl', 'rr', 'status', 'harga_masuk', 'tgl_masuk', 'harga_keluar', 'tgl_keluar', 'hasil_pct',
@@ -42,10 +43,13 @@ def id_sinyal(kode, tanggal, sumber):
 def buat_sinyal(sumber, kode, level, gaya=None, putusan=None, keyakinan=None, rr=None, tanggal=None):
     """level: {beli_dari, beli_sampai, tp, sl}. Status awal: belum_masuk."""
     tanggal = tanggal or hari_ini()
+    langsung = gaya in LANGSUNG_MASUK
     return {'id': id_sinyal(kode, tanggal, sumber), 'dibuat': sekarang().isoformat(timespec='seconds'), 'tanggal': tanggal,
             'sumber': sumber, 'kode': kode, 'gaya': gaya, 'putusan': putusan, 'keyakinan': keyakinan,
             'beli_dari': level['beli_dari'], 'beli_sampai': level['beli_sampai'], 'tp': level['tp'], 'sl': level['sl'],
-            'rr': rr, 'status': 'belum_masuk', 'harga_masuk': None, 'tgl_masuk': None, 'harga_keluar': None,
+            'rr': rr, 'status': 'terbuka' if langsung else 'belum_masuk',
+            'harga_masuk': level['beli_sampai'] if langsung else None, 'tgl_masuk': tanggal if langsung else None,
+            'harga_keluar': None,
             'tgl_keluar': None, 'hasil_pct': None, 'hasil_r': None, 'harga_terakhir': None,
             'diperbarui': sekarang().isoformat(timespec='seconds')}
 
@@ -97,6 +101,9 @@ def evaluasi(s, df):
     sl, tp, zona = float(s['sl']), float(s['tp']), float(s['beli_sampai'])
     tahan = HARI_TAHAN.get(s.get('gaya'), 7)
     masuk, hari_masuk, hari_isi, keluar = None, 0, 0, None
+    if s.get('gaya') in LANGSUNG_MASUK:                      # BSJP: sudah beli di harga tutup hari sinyal
+        masuk = zona
+        s['harga_masuk'], s['tgl_masuk'] = zona, s.get('tgl_masuk') or s['tanggal']
     for tgl, o, h, l, c in bars:
         if masuk is None:
             hari_isi += 1

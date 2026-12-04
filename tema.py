@@ -75,6 +75,15 @@ button[role="tab"][aria-selected="true"]{color:#00AB6B}
 .sg b{font-size:1.15rem;font-variant-numeric:tabular-nums}
 .sg .pill{margin:0 0 0 .4rem;min-width:0;font-size:.72rem}
 @media (max-width:520px){.sg{grid-template-columns:repeat(2,1fr)}.wl-row{grid-template-columns:minmax(0,1fr) 56px auto;gap:.5rem;padding:.65rem .75rem}.pill{min-width:60px}}
+/* breadth, legenda bola, log aktivitas */
+.breadth{display:flex;height:8px;border-radius:99px;overflow:hidden;margin:.2rem 0 .6rem;background:rgba(128,128,128,.2)}
+.breadth i{display:block;height:100%}.breadth i.up{background:#00AB6B}.breadth i.dn{background:#E5484D}.breadth i.flat{background:#6B7280}
+.tm-lg{display:flex;gap:.8rem;flex-wrap:wrap;font-family:ui-monospace,Menlo,monospace;font-size:.68rem;color:#8B93A1;margin-top:.2rem}
+.tm-lg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:.3rem}
+.tm-feed{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.72rem;line-height:1.55;max-height:260px;overflow-y:auto;
+  border:1px solid rgba(34,211,238,.22);background:rgba(8,20,24,.55);border-radius:10px;padding:.55rem .7rem}
+.tm-feed div{white-space:pre-wrap;word-break:break-word}.tm-feed .t{color:#6B7280}.tm-feed .s{color:#22D3EE;font-weight:700}
+.tm-feed .ok{color:#00FF9C}.tm-feed .warn{color:#F5B342}.tm-feed .err{color:#FF4D4F}.tm-feed .info{color:#C9D1D9}
 </style>
 """
 

@@ -7,6 +7,8 @@ import pandas as pd
 import streamlit as st
 
 import live
+import pasar_data
+import pasar_hitung
 import simulasi as sm
 from fitur_web import angka_id, jalankan_web, pasar_hari_ini, riset_terbaru
 from gemini import blok_gambar, jalankan, kunci
@@ -70,10 +72,10 @@ def konteks_tanya(fokus, pakai_hasil, q):
     if ris:
         k['riset_web'] = {kode: {'putusan_web': v['r'].get('putusan_web'), 'ringkas': v['r'].get('ringkas'),
                                  'tanggal': f'{v["t"]:%Y-%m-%d}'} for kode, v in list(ris.items())[:8]}
-    radar = st.session_state.get('radar')
-    if radar:
-        k['radar'] = {'tanggal_data': radar['r'].get('tanggal_data'), 'tema': radar['r'].get('tema'),
-                      'pilihan': [x.get('kode') for x in (radar['r'].get('pilihan') or []) if isinstance(x, dict)]}
+    pasar = pasar_data.data()
+    if pasar:
+        k['screener'] = pasar_hitung.ringkasan_screener(pasar['fitur'])
+        k['screener_catatan'] = 'Kandidat akumulasi, BSJP, dan breakout dari data harian (aturan tegas, bukan AI).'
     h = st.session_state.get('kantor')
     if pakai_hasil:
         if h:

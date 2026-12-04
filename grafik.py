@@ -39,7 +39,7 @@ def _hari_kosong(idx):
 
 
 def candle(d, kode, prev_close=None, intraday=True, ma=(20,), tampil_vwap=True, tinggi=520, kunci_ui='',
-           mulai=None, tampil_n=None):
+           mulai=None, tampil_n=None, volume=True):
     """d: DataFrame Open/High/Low/Close/Volume (beri data lengkap). Hasil: figure Plotly.
 
     MA dan VWAP dihitung dari seluruh data, baru dipotong untuk tampilan: dari tanggal `mulai`
@@ -57,7 +57,8 @@ def candle(d, kode, prev_close=None, intraday=True, ma=(20,), tampil_vwap=True, 
     x = d.index
     naik = d['Close'] >= d['Open']
 
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.76, 0.24], vertical_spacing=0.025)
+    fig = (make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.76, 0.24], vertical_spacing=0.025)
+           if volume else make_subplots(rows=1, cols=1))
     fig.add_trace(go.Candlestick(
         x=x, open=d['Open'], high=d['High'], low=d['Low'], close=d['Close'], name=kode, showlegend=False,
         increasing=dict(line=dict(color=NAIK, width=1), fillcolor=NAIK),
@@ -76,9 +77,10 @@ def candle(d, kode, prev_close=None, intraday=True, ma=(20,), tampil_vwap=True, 
                                  name=f'Tutup kemarin {prev_close:,.0f}'.replace(',', '.'),
                                  line=dict(color=ABU, width=1, dash='dot'), hoverinfo='skip'), row=1, col=1)
 
-    fig.add_trace(go.Bar(x=x, y=d['Volume'] / 100, name='Volume (lot)', showlegend=False,
-                         marker=dict(color=[NAIK if n else TURUN for n in naik], opacity=0.55, line=dict(width=0))),
-                  row=2, col=1)
+    if volume:
+        fig.add_trace(go.Bar(x=x, y=d['Volume'] / 100, name='Volume (lot)', showlegend=False,
+                             marker=dict(color=[NAIK if n else TURUN for n in naik], opacity=0.55, line=dict(width=0))),
+                      row=2, col=1)
 
     terakhir = float(d['Close'].iloc[-1])
     fig.add_annotation(x=x[-1], y=terakhir, xref='x', yref='y', text=f' {terakhir:,.0f} ', showarrow=False,
@@ -95,13 +97,14 @@ def candle(d, kode, prev_close=None, intraday=True, ma=(20,), tampil_vwap=True, 
     fig.update_xaxes(rangebreaks=pecah, rangeslider_visible=False, showgrid=False,
                      showspikes=True, spikemode='across', spikethickness=1, spikedash='dot', spikecolor=ABU)
     fig.update_yaxes(tickformat=',.0f', side='right', row=1, col=1)
-    fig.update_yaxes(tickformat=',.0f', side='right', showgrid=False, row=2, col=1)
+    if volume:
+        fig.update_yaxes(tickformat=',.0f', side='right', showgrid=False, row=2, col=1)
     fig.update_layout(
         height=tinggi, margin=dict(l=8, r=8, t=28, b=8), hovermode='x unified', dragmode='pan',
         separators=',.', uirevision=kunci_ui or kode,
         legend=dict(orientation='h', yanchor='bottom', y=1.0, xanchor='left', x=0, font=dict(size=11)),
-        xaxis2=dict(tickformat='%H:%M' if intraday else '%d %b'),
         bargap=0.15)
+    fig.update_xaxes(tickformat='%H:%M' if intraday else '%d %b')
     return fig
 
 
